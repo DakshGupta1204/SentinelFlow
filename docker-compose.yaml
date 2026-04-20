@@ -1,0 +1,97 @@
+version: '3.9'
+
+services:
+  # PostgreSQL: stores rate limiting rules and audit logs
+  postgres:
+    image: postgres:16-alpine
+    container_name: sentinelflow-postgres
+    # Environment variables for PostgreSQL initialization
+    environment:
+      POSTGRES_USER: sentinelflow
+      POSTGRES_PASSWORD: sentinelflow_password
+      POSTGRES_DB: sentinelflow_db
+    # Volume for persistent data: survives container restarts/deletions
+    # Named volume 'postgres_data' is managed by Docker
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    
+    ports:
+      - "5432:5432"
+
+    # Health check: periodically verify PostgreSQL is responsive  
+    # Docker Compose waits for this to pass before marking service as healthy
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentinelflow"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # Join custom network (defined below) so services can communicate by hostname
+    networks:
+      - sentinelflow_network
+    # Restart policy: if container crashes, automatically restart    
+    restart: unless-stopped
+  
+  redis:
+    image: redis:7.2-alpine
+    container_name: sentinelflow-redis
+
+    command: redis-server --appendonly yes --appendfilename appendonly.aof
+
+    volumes:
+      - redis_data:/data
+
+    ports:
+      - "6379:6379"
+
+    healthcheck:
+      test: ["CMD", "redis-cli","ping"]
+      interval: 10s
+      timeout: 30s
+      retries: 5
+    
+    networks:
+      - sentinelflow_network
+    restart: unless-stopped
+  
+  sentinelflow-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sentinelflow-app
+    ports:
+      - "8080:8080"
+    environment:
+      # Database connection settings for the application
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/sentinelflow_db
+      SPRING_DATASOURCE_USERNAME: sentinelflow
+      SPRING_DATASOURCE_PASSWORD: sentinelflow_password
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+
+      # Spring JPA
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      SPRING_JPA_DATABASE_PLATFORM: org.hibernate.dialect.PostgreSQLDialect
+      SPRING_JPA_SHOW_SQL: "false"
+      # Redis connection settings for the application
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ""
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - sentinelflow_network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  sentinelflow_network:
+    driver: bridge
+    

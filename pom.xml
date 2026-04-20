@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 
+                             http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.daksh</groupId>
+    <artifactId>sentinelflow</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <packaging>jar</packaging>
+
+    <name>SentinelFlow</name>
+    <description>Rate Limiter as a Service - Distributed, Fast, Accurate</description>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.2.3</version>
+        <relativePath/> <!-- lookup parent from repository -->
+    </parent>
+
+    <properties>
+        <java.version>21</java.version>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- Jedis version: mature, stable Redis client -->
+        <jedis.version>5.1.0</jedis.version>
+        <!-- TestContainers: spin up real Docker containers for integration tests -->
+        <testcontainers.version>1.19.3</testcontainers.version>
+    </properties>
+
+    <dependencies>
+        <!-- ========== CORE SPRING BOOT ========== -->
+        
+        <!-- Spring Boot Web Starter: Tomcat, Spring MVC, REST controller support -->
+        <!-- Why: We need to expose /api/v1/check as an HTTP endpoint -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+
+        <!-- Spring Boot Data JPA: Hibernate ORM, transaction management -->
+        <!-- Why: We need to persist and query rate limiting rules from PostgreSQL -->
+        <!-- Note: JPA handles connection pooling, lazy loading, etc. High-level abstraction. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+
+        <!-- ========== DATABASE ========== -->
+
+        <!-- PostgreSQL JDBC Driver: connects Java to PostgreSQL -->
+        <!-- Why: We store rules, audit logs, and config in PostgreSQL -->
+        <!-- Note: Spring detects this and auto-configures the datasource -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- ========== REDIS ========== -->
+
+        <!-- Jedis: Synchronous Redis Java client -->
+        <!-- Why: Low-level control over Redis commands, atomic operations, Lua scripts -->
+        <!-- Why NOT Spring Data Redis yet: We want to understand Redis mechanics first, not abstractions -->
+        <!-- Note: Jedis handles connection pooling (GenericObjectPool), pipelining, and blocking commands -->
+        <dependency>
+            <groupId>redis.clients</groupId>
+            <artifactId>jedis</artifactId>
+            <version>${jedis.version}</version>
+        </dependency>
+
+        <!-- ========== UTILITIES ========== -->
+
+        <!-- Lombok: reduces boilerplate (getters, setters, constructors, log4j) -->
+        <!-- Why: Less noise, more focus on logic. @Slf4j for logging, @Data for models -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <!-- Jackson: JSON serialization/deserialization (already in spring-boot-starter-web) -->
+        <!-- Why: REST API responses must be JSON. Already included transitively, but listed for clarity -->
+
+        <!-- ========== TESTING ========== -->
+
+        <!-- Spring Boot Test Starter: JUnit 5, Mockito, AssertJ, etc. -->
+        <!-- Why: We need unit and integration tests to prove correctness -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Embedded Redis: Pure-Java Redis implementation for testing -->
+        <!-- Why: No Docker needed, starts in ~100ms. Perfect for unit/integration tests of rate limiting logic -->
+        <!-- Tradeoff: Can't test advanced Redis features (Cluster, Streams, exact memory behavior) but good for Phase 1 -->
+        <dependency>
+            <groupId>it.ozimov</groupId>
+            <artifactId>embedded-redis</artifactId>
+            <version>0.7.3</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- TestContainers: Run real Docker containers for true integration tests (Phase 5) -->
+        <!-- Why: We test against REAL Redis and PostgreSQL, not mocks. Mocks don't reveal race conditions, edge cases, or Lua atomicity issues -->
+        <!-- Note: Adds ~5-10 seconds per test, so we use this only for production-grade integration tests -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers</artifactId>
+            <version>${testcontainers.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- TestContainers PostgreSQL module: pre-configured PostgreSQL container for testing (Phase 5) -->
+        <!-- Why: Real database during tests, not in-memory H2 which behaves differently -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>postgresql</artifactId>
+            <version>${testcontainers.version}</version>
+            <scope>test</scope>
+        </dependency>
+
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- Spring Boot Maven Plugin: creates fat JAR with embedded Tomcat -->
+            <!-- Why: We deploy as a single JAR, not a WAR in an app server -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <excludes>
+                        <!-- Exclude Lombok from fat JAR (it's only needed at compile time) -->
+                        <exclude>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                        </exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
+
+            <!-- Compiler Plugin: explicit Java 21 configuration -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.11.0</version>
+                <configuration>
+                    <source>21</source>
+                    <target>21</target>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>
